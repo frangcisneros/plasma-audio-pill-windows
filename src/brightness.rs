@@ -1,6 +1,6 @@
 use windows::core::BOOL;
 use windows::Win32::Foundation::{LPARAM, RECT};
-use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR};
+use windows::Win32::Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO};
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -60,25 +60,32 @@ impl Drop for MonitorBrightness {
     }
 }
 
-pub fn enumerate() -> Vec<MonitorBrightness> {
+pub fn enumerate(custom_names: &[String]) -> Vec<MonitorBrightness> {
     unsafe extern "system" fn cb(
         hmon: HMONITOR,
         _hdc: HDC,
         _rc: *mut RECT,
         lparam: LPARAM,
     ) -> BOOL {
-        let v = &mut *(lparam.0 as *mut Vec<HMONITOR>);
-        v.push(hmon);
+        let v = &mut *(lparam.0 as *mut Vec<(HMONITOR, bool)>);
+        let mut mi = MONITORINFO {
+            cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        let is_primary = GetMonitorInfoW(hmon, &mut mi).as_bool() && (mi.dwFlags & 1) != 0;
+        v.push((hmon, is_primary));
         BOOL(1)
     }
 
-    let mut hmons: Vec<HMONITOR> = Vec::new();
+    let mut hmons: Vec<(HMONITOR, bool)> = Vec::new();
     unsafe {
         let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&mut hmons as *mut _ as isize));
     }
+    // Primary monitor always comes first so custom_names[0] is primary, [1] secondary, etc.
+    hmons.sort_by_key(|&(_, prim)| !prim);
 
     let mut out = Vec::new();
-    for (idx, hmon) in hmons.into_iter().enumerate() {
+    for (idx, (hmon, is_primary)) in hmons.into_iter().enumerate() {
         let mut count: u32 = 0;
         if unsafe { GetNumberOfPhysicalMonitorsFromHMONITOR(hmon, &mut count) } == 0 || count == 0 {
             continue;
@@ -98,12 +105,19 @@ pub fn enumerate() -> Vec<MonitorBrightness> {
             if unsafe { GetMonitorBrightness(pm.handle, &mut min, &mut cur, &mut max) } != 0
                 && max > min
             {
-                let nul = pm.desc.iter().position(|&c| c == 0).unwrap_or(pm.desc.len());
-                let raw_name = String::from_utf16_lossy(&pm.desc[..nul]).trim().to_string();
-                let name = if raw_name.is_empty() {
-                    format!("Monitor {}", idx + 1)
+                let slot = out.len();
+                let custom = custom_names.get(slot).map(|s| s.trim()).filter(|s| !s.is_empty());
+                let name = if let Some(cn) = custom {
+                    cn.to_string()
                 } else {
-                    raw_name
+                    let nul = pm.desc.iter().position(|&c| c == 0).unwrap_or(pm.desc.len());
+                    let raw = String::from_utf16_lossy(&pm.desc[..nul]).trim().to_string();
+                    let generic = raw.is_empty() || raw.to_lowercase().contains("generic pnp");
+                    if generic {
+                        if is_primary { "Monitor principal".to_string() } else { format!("Monitor {}", idx + 1) }
+                    } else {
+                        raw
+                    }
                 };
                 let ratio = ((cur.saturating_sub(min)) as f32 / (max - min) as f32).clamp(0.0, 1.0);
                 out.push(MonitorBrightness {

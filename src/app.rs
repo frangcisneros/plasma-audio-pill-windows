@@ -518,7 +518,7 @@ impl App {
         self.apply_visual_prefs_kind(WinKind::Volume);
         if self.vol_expanded && self.settings.volume_mixer_enabled {
             self.sessions = self.audio.as_ref().map(|a| a.sessions()).unwrap_or_default();
-            self.monitors = crate::brightness::enumerate();
+            self.monitors = crate::brightness::enumerate(&self.settings.monitor_names);
         }
         let (w, h) = self.volume_size();
         let (x, y) = self.volume_position(w, h);
@@ -1197,7 +1197,7 @@ impl App {
                     self.vol_expanded = !self.vol_expanded;
                     if self.vol_expanded {
                         self.sessions = self.audio.as_ref().map(|a| a.sessions()).unwrap_or_default();
-                        self.monitors = crate::brightness::enumerate();
+                        self.monitors = crate::brightness::enumerate(&self.settings.monitor_names);
                     } else {
                         self.monitors.clear();
                     }

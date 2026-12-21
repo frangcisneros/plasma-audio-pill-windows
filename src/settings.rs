@@ -114,6 +114,7 @@ pub struct Settings {
     pub app_filtering_mode: i32,
     pub allowed_apps: Vec<String>,
     pub blocked_apps: Vec<String>,
+    pub monitor_names: Vec<String>,
     // Window persistence
     pub settings_window_width: f64,
     pub settings_window_height: f64,
@@ -160,6 +161,7 @@ impl Default for Settings {
             volume_mixer_enabled: false, volume_mixer_highlight_active_apps: false,
             volume_mixer_acrylic_window_enabled: true,
             app_filtering_enabled: false, app_filtering_mode: 0, allowed_apps: Vec::new(), blocked_apps: Vec::new(),
+            monitor_names: Vec::new(),
             settings_window_width: 900.0, settings_window_height: 700.0,
         }
     }
