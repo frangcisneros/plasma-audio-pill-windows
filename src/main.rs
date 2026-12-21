@@ -2,6 +2,7 @@
 
 mod app;
 mod audio;
+mod brightness;
 mod gfx;
 mod i18n;
 mod icons;

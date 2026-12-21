@@ -315,7 +315,11 @@ impl App {
         let mut session_sliders = Vec::new();
         let mut session_mute_btns = Vec::new();
         let mut rows = Vec::new();
+        let mut brightness_sliders = Vec::new();
+        let mut brightness_rows = Vec::new();
+        let mut brightness_header_y = None;
         let n = self.sessions.len().min(5);
+        let mon_n = self.monitors.len().min(4);
         let h = if expanded {
             for i in 0..n {
                 let y = 92.0 + i as f32 * 36.0;
@@ -323,9 +327,24 @@ impl App {
                 session_mute_btns.push(Rect::new(8.0, y, 32.0, 36.0));
                 session_sliders.push(Rect::new(48.0, y, w - 48.0 - 52.0, 36.0));
             }
-            98.0 + n as f32 * 36.0
+            let base = if n > 0 { 98.0 + n as f32 * 36.0 } else { 98.0 + 20.0 };
+            if mon_n > 0 {
+                brightness_header_y = Some(base);
+                for i in 0..mon_n {
+                    let y = base + 36.0 + i as f32 * 36.0;
+                    brightness_rows.push(y);
+                    brightness_sliders.push(Rect::new(48.0, y, w - 48.0 - 52.0, 36.0));
+                }
+                base + 36.0 + mon_n as f32 * 36.0 + 6.0
+            } else {
+                base
+            }
         } else { 50.0 };
-        VolumeLayout { w, h, expanded, mute_btn, master_slider, chevron_btn, session_sliders, session_mute_btns, rows }
+        VolumeLayout {
+            w, h, expanded, mute_btn, master_slider, chevron_btn,
+            session_sliders, session_mute_btns, rows,
+            brightness_sliders, brightness_rows, brightness_header_y,
+        }
     }
 
     pub fn paint_volume(&mut self, s: &mut Surface) {
@@ -390,6 +409,30 @@ impl App {
                 fluent_slider_thumb(s, tx + tw * sess.volume, cy, dark, accent);
                 let spct = format!("{}", (sess.volume * 100.0).round() as i32);
                 s.text(&mut self.gfx, &spct, w - 50.0, row_y + 8.0, 34.0, 20.0, 12.0, 400, &family, with_alpha(prim, 0.85), 1);
+            }
+            if let Some(hy) = vl.brightness_header_y {
+                s.line(0.0, hy, w, hy, 1.0, with_alpha(primary(dark), 0.10));
+                let bheader = self.vol_hover_mon
+                    .and_then(|i| self.monitors.get(i))
+                    .map(|m| m.name.clone())
+                    .unwrap_or_else(|| "Brillo".to_string());
+                let bh_col = if self.vol_hover_mon.is_some() { accent } else { prim };
+                s.text(&mut self.gfx, &bheader, 16.0, hy + 7.0, w - 32.0, 24.0, 14.0, 500, &family, bh_col, 0);
+                for (i, row_y) in vl.brightness_rows.iter().enumerate() {
+                    let Some(mon) = self.monitors.get(i) else { continue; };
+                    if self.vol_hover_mon == Some(i) {
+                        s.fill_round(8.0, row_y + 2.0, w - 16.0, 32.0, 6.0, with_alpha(prim, if dark { 0.08 } else { 0.05 }));
+                    }
+                    let cx = 22.0; let cy = row_y + 18.0;
+                    icons::sun(s, &mut self.gfx, cx, cy, 18.0, with_alpha(prim, 0.85));
+                    let sl = vl.brightness_sliders[i];
+                    let tx = sl.x + 6.0; let tw = sl.w - 12.0;
+                    s.fill_round(tx, cy - 2.0, tw, 4.0, 2.0, with_alpha(primary(dark), 0.22));
+                    s.fill_round(tx, cy - 2.0, (tw * mon.ratio).max(0.0), 4.0, 2.0, accent);
+                    fluent_slider_thumb(s, tx + tw * mon.ratio, cy, dark, accent);
+                    let bpct = format!("{}", (mon.ratio * 100.0).round() as i32);
+                    s.text(&mut self.gfx, &bpct, w - 50.0, row_y + 8.0, 34.0, 20.0, 12.0, 400, &family, with_alpha(prim, 0.85), 1);
+                }
             }
         }
         let _ = s.rt;
@@ -560,6 +603,7 @@ pub struct VolumeLayout {
     pub w: f32, pub h: f32, pub expanded: bool,
     pub mute_btn: Rect, pub master_slider: Rect, pub chevron_btn: Option<Rect>,
     pub session_sliders: Vec<Rect>, pub session_mute_btns: Vec<Rect>, pub rows: Vec<f32>,
+    pub brightness_sliders: Vec<Rect>, pub brightness_rows: Vec<f32>, pub brightness_header_y: Option<f32>,
 }
 
 pub fn app_badge_color(app_id: &str, accent: D2D1_COLOR_F) -> D2D1_COLOR_F {

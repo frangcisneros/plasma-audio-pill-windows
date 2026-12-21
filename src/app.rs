@@ -83,12 +83,15 @@ pub struct App {
     pub lock_prev_on: bool,
     pub vol_expanded: bool,
     pub vol_hover_row: Option<usize>,
+    pub vol_hover_mon: Option<usize>,
     pub sessions: Vec<AudioSession>,
+    pub monitors: Vec<crate::brightness::MonitorBrightness>,
     pub vol_idle: i32,
     pub drag_seek: bool,
     pub drag_ratio: f32,
     pub drag_master: bool,
     pub drag_session: Option<usize>,
+    pub drag_brightness: Option<usize>,
     pub last_media_snapshot: MediaSnapshot,
     pub taskbar_hover: bool,
     // settings window state
@@ -136,8 +139,8 @@ impl App {
             anim: [AnimState::default(); 8], anim_base_pos: [(0, 0); 8], anim_hires: false, shown: [false; 8],
             media_idle: 0, last_media_key_ms: 0, next_title_seq: 0, next_title: String::new(), self_triggered_click: 0,
             lock_text: String::new(), lock_on: false, lock_anim_p: 1.0, lock_anim_start: 0, lock_prev_on: true,
-            vol_expanded: false, vol_hover_row: None, sessions: Vec::new(), vol_idle: 0,
-            drag_seek: false, drag_ratio: 0.0, drag_master: false, drag_session: None,
+            vol_expanded: false, vol_hover_row: None, vol_hover_mon: None, sessions: Vec::new(), monitors: Vec::new(), vol_idle: 0,
+            drag_seek: false, drag_ratio: 0.0, drag_master: false, drag_session: None, drag_brightness: None,
             last_media_snapshot: MediaSnapshot::default(), taskbar_hover: false,
             settings_page: 0, settings_scroll: 0.0, settings_hits: Vec::new(), settings_query: String::new(),
             settings_search_focus: false, settings_slider: None, settings_visible: false, dirty: false, taskbar_tasklist_ok: false, prev_fg: 0, audio_peak: 0.0, taskbar_fast: false, taskbar_tick: 0,
@@ -283,7 +286,13 @@ impl App {
         unsafe {
             match kind {
                 WinKind::Media => { let _ = KillTimer(Some(app), T_HIDE); let _ = KillTimer(Some(app), T_SEEK); }
-                WinKind::Volume => { self.vol_hover_row = None; let _ = KillTimer(Some(app), T_VOLHIDE); }
+                WinKind::Volume => {
+                    self.vol_hover_row = None;
+                    self.vol_hover_mon = None;
+                    self.drag_brightness = None;
+                    self.monitors.clear();
+                    let _ = KillTimer(Some(app), T_VOLHIDE);
+                }
                 WinKind::NextUp => { let _ = KillTimer(Some(app), T_NEXTUP); }
                 WinKind::Lock => { let _ = KillTimer(Some(app), T_LOCKHIDE); }
                 _ => {}
@@ -507,7 +516,10 @@ impl App {
         let hwnd = self.ensure_popup(WinKind::Volume);
         if hwnd.0.is_null() { return; }
         self.apply_visual_prefs_kind(WinKind::Volume);
-        if self.vol_expanded && self.settings.volume_mixer_enabled { self.sessions = self.audio.as_ref().map(|a| a.sessions()).unwrap_or_default(); }
+        if self.vol_expanded && self.settings.volume_mixer_enabled {
+            self.sessions = self.audio.as_ref().map(|a| a.sessions()).unwrap_or_default();
+            self.monitors = crate::brightness::enumerate();
+        }
         let (w, h) = self.volume_size();
         let (x, y) = self.volume_position(w, h);
         self.anim_base_pos[idx] = (x, y);
@@ -534,11 +546,12 @@ impl App {
 
     pub fn volume_size(&mut self) -> (f32, f32) {
         let w = 240.0;
-        if self.vol_expanded && self.settings.volume_mixer_enabled && !self.sessions.is_empty() {
+        if self.vol_expanded && self.settings.volume_mixer_enabled {
             let rows = self.sessions.len().min(5) as f32;
-            (w, 58.0 + 34.0 + rows * 36.0 + 6.0)
-        } else if self.vol_expanded && self.settings.volume_mixer_enabled {
-            (w, 58.0 + 34.0 + 24.0)
+            let base = if !self.sessions.is_empty() { 98.0 + rows * 36.0 } else { 98.0 + 20.0 };
+            let mon_n = self.monitors.len().min(4) as f32;
+            let bright_h = if mon_n > 0.0 { 36.0 + mon_n * 36.0 + 6.0 } else { 0.0 };
+            (w, base + bright_h)
         } else { (w, 50.0) }
     }
 
@@ -1083,6 +1096,7 @@ impl App {
                     unsafe { SetCapture(hwnd); }
                     self.invalidate_kind(WinKind::Volume);
                 } else if vl.expanded {
+                    let mut hit = false;
                     for (i, row) in vl.session_sliders.iter().enumerate() {
                         if row.contains(x, y) {
                             self.drag_session = Some(i);
@@ -1090,7 +1104,20 @@ impl App {
                             if let Some(s) = self.sessions.get_mut(i) { s.volume = v; s.set_volume(v); }
                             unsafe { SetCapture(hwnd); }
                             self.invalidate_kind(WinKind::Volume);
+                            hit = true;
                             break;
+                        }
+                    }
+                    if !hit {
+                        for (i, row) in vl.brightness_sliders.iter().enumerate() {
+                            if row.contains(x, y) {
+                                self.drag_brightness = Some(i);
+                                let v = ((x - row.x) / row.w).clamp(0.0, 1.0);
+                                if let Some(m) = self.monitors.get_mut(i) { m.set_ratio(v); }
+                                unsafe { SetCapture(hwnd); }
+                                self.invalidate_kind(WinKind::Volume);
+                                break;
+                            }
                         }
                     }
                 }
@@ -1158,13 +1185,22 @@ impl App {
                     let _ = i; unsafe { let _ = ReleaseCapture(); }
                     self.invalidate_kind(WinKind::Volume); self.vol_idle = 0; return;
                 }
+                if let Some(i) = self.drag_brightness.take() {
+                    let _ = i; unsafe { let _ = ReleaseCapture(); }
+                    self.invalidate_kind(WinKind::Volume); self.vol_idle = 0; return;
+                }
                 let vl = self.volume_layout();
                 if vl.mute_btn.contains(x, y) {
                     self.master.muted = !self.master.muted;
                     if let Some(a) = &self.audio { a.set_master_muted(self.master.muted); }
                 } else if vl.chevron_btn.map(|r| r.contains(x, y)).unwrap_or(false) && self.settings.volume_mixer_enabled {
                     self.vol_expanded = !self.vol_expanded;
-                    if self.vol_expanded { self.sessions = self.audio.as_ref().map(|a| a.sessions()).unwrap_or_default(); }
+                    if self.vol_expanded {
+                        self.sessions = self.audio.as_ref().map(|a| a.sessions()).unwrap_or_default();
+                        self.monitors = crate::brightness::enumerate();
+                    } else {
+                        self.monitors.clear();
+                    }
                     let (w, h) = self.volume_size();
                     let (vx, vy) = self.volume_position(w, h);
                     self.anim_base_pos[WinKind::Volume.idx()] = (vx, vy);
@@ -1211,13 +1247,26 @@ impl App {
                             self.invalidate_kind(WinKind::Volume);
                         }
                     }
+                } else if let Some(i) = self.drag_brightness {
+                    if (buttons & 1) != 0 {
+                        let vl = self.volume_layout();
+                        if let Some(row) = vl.brightness_sliders.get(i) {
+                            let v = ((x - row.x) / row.w).clamp(0.0, 1.0);
+                            if let Some(m) = self.monitors.get_mut(i) { m.set_ratio(v); }
+                            self.invalidate_kind(WinKind::Volume);
+                        }
+                    }
                 } else if self.vol_expanded && self.settings.volume_mixer_enabled {
                     let vl = self.volume_layout();
                     let hovered = vl.rows.iter().enumerate().find_map(|(i, &ry)| {
                         if y >= ry && y < ry + 36.0 { Some(i) } else { None }
                     });
-                    if hovered != self.vol_hover_row {
+                    let hovered_mon = vl.brightness_rows.iter().enumerate().find_map(|(i, &ry)| {
+                        if y >= ry && y < ry + 36.0 { Some(i) } else { None }
+                    });
+                    if hovered != self.vol_hover_row || hovered_mon != self.vol_hover_mon {
                         self.vol_hover_row = hovered;
+                        self.vol_hover_mon = hovered_mon;
                         self.invalidate_kind(WinKind::Volume);
                     }
                 }

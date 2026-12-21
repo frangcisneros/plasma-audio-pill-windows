@@ -164,3 +164,19 @@ pub fn gear(s: &mut Surface, g: &mut Gfx, cx: f32, cy: f32, z: f32, c: D2D1_COLO
     }
     let _ = g;
 }
+
+pub fn sun(s: &mut Surface, _g: &mut Gfx, cx: f32, cy: f32, z: f32, c: D2D1_COLOR_F) {
+    let r = z * 0.22;
+    s.stroke_circle(cx, cy, r, 1.5, c);
+    for i in 0..8 {
+        let a = i as f32 * std::f32::consts::TAU / 8.0;
+        s.line(
+            cx + a.cos() * (r + 2.1),
+            cy + a.sin() * (r + 2.1),
+            cx + a.cos() * (r + 4.3),
+            cy + a.sin() * (r + 4.3),
+            1.4,
+            c,
+        );
+    }
+}
