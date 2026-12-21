@@ -603,6 +603,9 @@ impl App {
             win::round_corners(h, false);
             win::extend_frame_glass(h);
             win::apply_acrylic(h, self.dark, 0);
+            // Make Shell_TrayWnd the owner (not parent) so Win32 mathematically keeps
+            // the widget strictly above the taskbar even when ^ / Start / tray is clicked.
+            unsafe { let _ = SetWindowLongPtrW(h, GWLP_HWNDPARENT, taskbar.0 as isize); }
         }
     }
 
@@ -618,6 +621,11 @@ impl App {
         let Some(h) = self.hwnds[idx] else { return; };
         let taskbar = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.unwrap_or_default();
         if taskbar.0.is_null() || !self.settings.taskbar_widget_enabled { return; }
+        unsafe {
+            if GetWindowLongPtrW(h, GWLP_HWNDPARENT) != taskbar.0 as isize {
+                let _ = SetWindowLongPtrW(h, GWLP_HWNDPARENT, taskbar.0 as isize);
+            }
+        }
         let snap = media::current(&self.media);
         let allowed = self.session_allowed(&snap);
         let no_media = !allowed;
