@@ -20,11 +20,27 @@ pub struct AppEntry {
     pub path: String,
 }
 
+#[derive(Clone, Copy)]
+pub enum SysAction {
+    Shutdown,
+    Sleep,
+    Restart,
+    Lock,
+}
+
 #[derive(Clone)]
 pub enum SpotItem {
     Calc { expr: String, value: String },
+    System(SysAction, &'static str, &'static str),
     App(AppEntry),
 }
+
+const SYS_ACTIONS: &[(SysAction, &str, &str, &[&str])] = &[
+    (SysAction::Shutdown, "Apagar", "Apagar la PC", &["shutdown", "apagar", "power off", "poweroff"]),
+    (SysAction::Sleep, "Suspender", "Poner en suspensión", &["sleep", "suspender", "suspend"]),
+    (SysAction::Restart, "Reiniciar", "Reiniciar la PC", &["restart", "reiniciar", "reboot"]),
+    (SysAction::Lock, "Bloquear", "Bloquear sesión", &["lock", "bloquear"]),
+];
 
 pub struct SpotlightState {
     pub entries: Vec<AppEntry>,
@@ -95,6 +111,12 @@ impl SpotlightState {
         if ql.is_empty() {
             // Keep Spotlight minimal on open: only the search bar until the user types.
         } else {
+            // Match built-in system power actions first (English & Spanish).
+            for &(act, label, desc, aliases) in SYS_ACTIONS {
+                if aliases.iter().any(|a| a.starts_with(&ql) || a.contains(&ql) || ql == *a) {
+                    self.results.push(SpotItem::System(act, label, desc));
+                }
+            }
             let mut scored: Vec<(i32, &AppEntry)> = self
                 .entries
                 .iter()
@@ -154,6 +176,35 @@ fn launch_item(item: &SpotItem) -> bool {
         SpotItem::Calc { value, .. } => {
             copy_to_clipboard(value);
             true
+        }
+        SpotItem::System(act, _, _) => {
+            run_sys_action(*act);
+            true
+        }
+    }
+}
+
+fn run_sys_action(act: SysAction) {
+    match act {
+        SysAction::Shutdown => unsafe {
+            let cmd: Vec<u16> = "shutdown.exe".encode_utf16().chain(std::iter::once(0)).collect();
+            let args: Vec<u16> = "/s /t 0".encode_utf16().chain(std::iter::once(0)).collect();
+            let _ = ShellExecuteW(None, PCWSTR::null(), PCWSTR(cmd.as_ptr()), PCWSTR(args.as_ptr()), PCWSTR::null(), windows::Win32::UI::WindowsAndMessaging::SW_HIDE);
+        },
+        SysAction::Restart => unsafe {
+            let cmd: Vec<u16> = "shutdown.exe".encode_utf16().chain(std::iter::once(0)).collect();
+            let args: Vec<u16> = "/r /t 0".encode_utf16().chain(std::iter::once(0)).collect();
+            let _ = ShellExecuteW(None, PCWSTR::null(), PCWSTR(cmd.as_ptr()), PCWSTR(args.as_ptr()), PCWSTR::null(), windows::Win32::UI::WindowsAndMessaging::SW_HIDE);
+        },
+        SysAction::Sleep => {
+            #[link(name = "powrprof")]
+            extern "system" { fn SetSuspendState(hibernate: u8, force: u8, wakeup_disabled: u8) -> u8; }
+            unsafe { let _ = SetSuspendState(0, 0, 0); }
+        }
+        SysAction::Lock => {
+            #[link(name = "user32")]
+            extern "system" { fn LockWorkStation() -> i32; }
+            unsafe { let _ = LockWorkStation(); }
         }
     }
 }
@@ -402,6 +453,22 @@ pub fn paint_spotlight(
                     let display = format!("{}  =  {}", expr, value);
                     s.text(gfx, &display, 58.0, y, w - 160.0, SPOT_ROW_H - 2.0, 15.0, 600, family, prim, 0);
                     s.text(gfx, "Enter para copiar", w - 150.0, y, 128.0, SPOT_ROW_H - 2.0, 11.5, 400, family, sec, 2);
+                }
+                SpotItem::System(act, label, desc) => {
+                    let glyph = match act {
+                        SysAction::Shutdown => "⏻",
+                        SysAction::Sleep => "☾",
+                        SysAction::Restart => "↻",
+                        SysAction::Lock => "🔒",
+                    };
+                    let badge_c = match act {
+                        SysAction::Shutdown => rgba(215, 58, 73, 1.0),
+                        _ => accent,
+                    };
+                    s.fill_round(22.0, y + 9.0, 24.0, 24.0, 6.0, with_alpha(badge_c, if dark { 0.28 } else { 0.16 }));
+                    s.text(gfx, glyph, 22.0, y + 9.0, 24.0, 24.0, 13.0, 600, family, badge_c, 1);
+                    s.text(gfx, label, 58.0, y, w - 200.0, SPOT_ROW_H - 2.0, 14.5, 500, family, prim, 0);
+                    s.text(gfx, desc, w - 190.0, y, 168.0, SPOT_ROW_H - 2.0, 11.5, 400, family, sec, 2);
                 }
                 SpotItem::App(app) => {
                     if !s.draw_exe_icon(gfx, &app.path, "", 22.0, y + 9.0, 24.0, 1.0) {
