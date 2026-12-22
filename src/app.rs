@@ -643,8 +643,15 @@ impl App {
         let allowed = self.session_allowed(&snap);
         let no_media = !allowed;
         let paused = allowed && !snap.playing;
-        let hide = (no_media && self.settings.taskbar_widget_hide_completely) || (paused && self.settings.taskbar_widget_auto_hide);
-        if hide { unsafe { let _ = ShowWindow(h, SW_HIDE); } return; }
+        let fs = self.settings.disable_if_fullscreen && win::fullscreen_active_on(Some(taskbar));
+        let hide = fs || (no_media && self.settings.taskbar_widget_hide_completely) || (paused && self.settings.taskbar_widget_auto_hide);
+        if hide {
+            if self.shown[idx] {
+                unsafe { let _ = ShowWindow(h, SW_HIDE); }
+                self.shown[idx] = false;
+            }
+            return;
+        }
         let (w, wh) = self.taskbar_size();
         let mut tr = RECT::default();
         if unsafe { GetWindowRect(taskbar, &mut tr) }.is_err() { return; }
@@ -948,6 +955,17 @@ impl App {
                     return;
                 }
                 let snap = media::current(&self.media);
+                let fs_hide = self.settings.disable_if_fullscreen && {
+                    let tb = unsafe { FindWindowW(w!("Shell_TrayWnd"), None) }.unwrap_or_default();
+                    !tb.0.is_null() && win::fullscreen_active_on(Some(tb))
+                };
+                if fs_hide {
+                    if let Some(v) = &self.visualizer { v.set_active(false); }
+                    self.taskbar_fast = false;
+                    unsafe { let _ = SetTimer(Some(app), T_TASKBAR, 500, None); }
+                    self.layout_taskbar();
+                    return;
+                }
                 let vis_wanted = self.settings.taskbar_visualizer_enabled && snap.available && snap.playing;
                 if vis_wanted {
                     if self.visualizer.is_none() {

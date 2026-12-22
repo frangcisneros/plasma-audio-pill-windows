@@ -214,12 +214,21 @@ pub fn client_point(hwnd: HWND, sx: i32, sy: i32) -> (f32, f32) {
 }
 
 pub fn fullscreen_active() -> bool {
+    fullscreen_active_on(None)
+}
+
+pub fn fullscreen_active_on(target: Option<HWND>) -> bool {
     unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() { return false; }
         let mut r = RECT::default();
         if GetWindowRect(fg, &mut r).is_err() { return false; }
         let hm = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+        if let Some(t) = target {
+            if MonitorFromWindow(t, MONITOR_DEFAULTTONEAREST) != hm {
+                return false;
+            }
+        }
         let mut mi = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
         if !GetMonitorInfoW(hm, &mut mi).as_bool() { return false; }
         let m = mi.rcMonitor;
