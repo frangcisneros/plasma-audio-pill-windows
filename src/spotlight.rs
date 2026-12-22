@@ -37,29 +37,29 @@ pub enum SpotItem {
 }
 
 const SETTINGS_ITEMS: &[(&str, &str, &str, &[&str])] = &[
-    ("Configuración", "Ajustes de Windows", "ms-settings:", &["settings", "configuracion", "configuración", "ajustes"]),
-    ("Pantalla", "Resolución, escala y monitores", "ms-settings:display", &["display", "pantalla", "monitor", "resolucion", "resolución"]),
-    ("Sonido", "Salida, entrada y volumen", "ms-settings:sound", &["sound", "sonido", "audio", "microfono", "micrófono"]),
-    ("Red e Internet", "Wi-Fi, Ethernet y VPN", "ms-settings:network", &["network", "red", "wifi", "wi-fi", "internet", "ethernet", "vpn"]),
-    ("Bluetooth y dispositivos", "Auriculares, mouse y teclado", "ms-settings:bluetooth", &["bluetooth", "dispositivos", "devices", "mouse", "auriculares"]),
-    ("Personalización", "Fondo, colores y temas", "ms-settings:personalization", &["personalization", "personalizacion", "personalización", "tema", "wallpaper", "fondo", "colores"]),
-    ("Aplicaciones", "Apps instaladas y desinstalar", "ms-settings:appsfeatures", &["apps", "aplicaciones", "desinstalar", "uninstall", "uninstall programs", "add or remove", "remove", "programs"]),
-    ("Programas y características", "Panel de control clásico", "appwiz.cpl", &["uninstall programs", "programs and features", "programas y caracteristicas", "panel de control", "appwiz"]),
-    ("Aplicaciones de inicio", "Programas al arrancar Windows", "ms-settings:startupapps", &["startup", "arranque", "inicio automatico"]),
-    ("Hora e idioma", "Teclado, región e idioma", "ms-settings:regionlanguage", &["language", "idioma", "teclado", "keyboard", "region", "región"]),
-    ("Windows Update", "Buscar actualizaciones", "ms-settings:windowsupdate", &["update", "actualizaciones", "windows update"]),
-    ("Energía y suspensión", "Plan de energía y pantalla", "ms-settings:powersleep", &["power", "energia", "energía", "bateria", "batería", "battery"]),
-    ("Almacenamiento", "Espacio en disco", "ms-settings:storagesense", &["storage", "almacenamiento", "espacio", "disco"]),
-    ("Notificaciones", "Alertas y No molestar", "ms-settings:notifications", &["notifications", "notificaciones", "alertas"]),
-    ("Privacidad y seguridad", "Permisos y Windows Security", "ms-settings:privacy", &["privacy", "privacidad", "seguridad", "security"]),
-    ("Acerca de", "Especificaciones del equipo", "ms-settings:about", &["about", "acerca", "specs", "equipo", "sistema"]),
+    ("Settings", "Windows Settings", "ms-settings:", &["settings", "configuracion", "configuración", "ajustes"]),
+    ("Display", "Resolution, scale, monitors", "ms-settings:display", &["display", "pantalla", "monitor", "resolution", "resolucion"]),
+    ("Sound", "Output, input, volume", "ms-settings:sound", &["sound", "sonido", "audio", "microphone", "microfono"]),
+    ("Network & internet", "Wi-Fi, Ethernet, VPN", "ms-settings:network", &["network", "red", "wifi", "wi-fi", "internet", "ethernet", "vpn"]),
+    ("Bluetooth & devices", "Headsets, mouse, keyboard", "ms-settings:bluetooth", &["bluetooth", "devices", "dispositivos", "mouse", "keyboard"]),
+    ("Personalization", "Background, colors, themes", "ms-settings:personalization", &["personalization", "personalizacion", "theme", "tema", "wallpaper", "fondo", "colors"]),
+    ("Installed apps", "Uninstall apps & programs", "ms-settings:appsfeatures", &["apps", "installed apps", "aplicaciones", "desinstalar", "uninstall", "uninstall programs", "add or remove", "remove", "programs"]),
+    ("Programs and Features", "Classic Control Panel", "appwiz.cpl", &["uninstall programs", "programs and features", "programas y caracteristicas", "control panel", "appwiz"]),
+    ("Startup apps", "Apps that run at sign-in", "ms-settings:startupapps", &["startup", "startup apps", "arranque", "inicio automatico"]),
+    ("Time & language", "Region, language, keyboard", "ms-settings:regionlanguage", &["language", "idioma", "teclado", "keyboard", "region", "time"]),
+    ("Windows Update", "Check for updates", "ms-settings:windowsupdate", &["update", "windows update", "actualizaciones"]),
+    ("Power & sleep", "Power mode and screen off", "ms-settings:powersleep", &["power", "energia", "battery", "bateria", "sleep"]),
+    ("Storage", "Disk space and cleanup", "ms-settings:storagesense", &["storage", "almacenamiento", "disk", "space", "disco"]),
+    ("Notifications", "Alerts and Do not disturb", "ms-settings:notifications", &["notifications", "notificaciones", "alerts"]),
+    ("Privacy & security", "Permissions and security", "ms-settings:privacy", &["privacy", "privacidad", "security", "seguridad"]),
+    ("About", "Device specifications", "ms-settings:about", &["about", "acerca", "specs", "system", "sistema"]),
 ];
 
 const SYS_ACTIONS: &[(SysAction, &str, &str, &[&str])] = &[
-    (SysAction::Shutdown, "Apagar", "Apagar la PC", &["shutdown", "apagar", "power off", "poweroff"]),
-    (SysAction::Sleep, "Suspender", "Poner en suspensión", &["sleep", "suspender", "suspend"]),
-    (SysAction::Restart, "Reiniciar", "Reiniciar la PC", &["restart", "reiniciar", "reboot"]),
-    (SysAction::Lock, "Bloquear", "Bloquear sesión", &["lock", "bloquear"]),
+    (SysAction::Shutdown, "Shut down", "Turn off PC", &["shutdown", "shut down", "apagar", "power off", "poweroff"]),
+    (SysAction::Sleep, "Sleep", "Suspend PC", &["sleep", "suspender", "suspend"]),
+    (SysAction::Restart, "Restart", "Reboot PC", &["restart", "reiniciar", "reboot"]),
+    (SysAction::Lock, "Lock", "Lock session", &["lock", "bloquear"]),
 ];
 
 pub struct SpotlightState {
@@ -466,7 +466,7 @@ pub fn paint_spotlight(
     let tx = 54.0;
     let tw = w - tx - 24.0;
     if st.query.is_empty() {
-        s.text(gfx, "Buscar apps o calcular…", tx, 0.0, tw, SPOT_INPUT_H, 19.0, 400, family, sec, 0);
+        s.text(gfx, "Search apps or calculate…", tx, 0.0, tw, SPOT_INPUT_H, 19.0, 400, family, sec, 0);
     } else {
         s.text(gfx, &st.query, tx, 0.0, tw, SPOT_INPUT_H, 19.0, 400, family, prim, 0);
         let qw = gfx.measure(&st.query, 19.0, 400, family).min(tw - 2.0);
@@ -487,7 +487,7 @@ pub fn paint_spotlight(
                     s.text(gfx, "=", 22.0, y + 9.0, 24.0, 24.0, 15.0, 600, family, accent, 1);
                     let display = format!("{}  =  {}", expr, value);
                     s.text(gfx, &display, 58.0, y, w - 160.0, SPOT_ROW_H - 2.0, 15.0, 600, family, prim, 0);
-                    s.text(gfx, "Enter para copiar", w - 150.0, y, 128.0, SPOT_ROW_H - 2.0, 11.5, 400, family, sec, 2);
+                    s.text(gfx, "Enter to copy", w - 150.0, y, 128.0, SPOT_ROW_H - 2.0, 11.5, 400, family, sec, 2);
                 }
                 SpotItem::System(act, label, desc) => {
                     let glyph = match act {

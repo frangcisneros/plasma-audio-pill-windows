@@ -415,7 +415,7 @@ impl App {
                 let bheader = self.vol_hover_mon
                     .and_then(|i| self.monitors.get(i))
                     .map(|m| m.name.clone())
-                    .unwrap_or_else(|| "Brillo".to_string());
+                    .unwrap_or_else(|| "Brightness".to_string());
                 let bh_col = if self.vol_hover_mon.is_some() { accent } else { prim };
                 s.text(&mut self.gfx, &bheader, 16.0, hy + 7.0, w - 32.0, 24.0, 14.0, 500, &family, bh_col, 0);
                 for (i, row_y) in vl.brightness_rows.iter().enumerate() {
