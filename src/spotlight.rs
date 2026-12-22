@@ -32,8 +32,28 @@ pub enum SysAction {
 pub enum SpotItem {
     Calc { expr: String, value: String },
     System(SysAction, &'static str, &'static str),
+    Uri(&'static str, &'static str, &'static str),
     App(AppEntry),
 }
+
+const SETTINGS_ITEMS: &[(&str, &str, &str, &[&str])] = &[
+    ("Configuración", "Ajustes de Windows", "ms-settings:", &["settings", "configuracion", "configuración", "ajustes"]),
+    ("Pantalla", "Resolución, escala y monitores", "ms-settings:display", &["display", "pantalla", "monitor", "resolucion", "resolución"]),
+    ("Sonido", "Salida, entrada y volumen", "ms-settings:sound", &["sound", "sonido", "audio", "microfono", "micrófono"]),
+    ("Red e Internet", "Wi-Fi, Ethernet y VPN", "ms-settings:network", &["network", "red", "wifi", "wi-fi", "internet", "ethernet", "vpn"]),
+    ("Bluetooth y dispositivos", "Auriculares, mouse y teclado", "ms-settings:bluetooth", &["bluetooth", "dispositivos", "devices", "mouse", "auriculares"]),
+    ("Personalización", "Fondo, colores y temas", "ms-settings:personalization", &["personalization", "personalizacion", "personalización", "tema", "wallpaper", "fondo", "colores"]),
+    ("Aplicaciones", "Apps instaladas y desinstalar", "ms-settings:appsfeatures", &["apps", "aplicaciones", "desinstalar", "uninstall", "uninstall programs", "add or remove", "remove", "programs"]),
+    ("Programas y características", "Panel de control clásico", "appwiz.cpl", &["uninstall programs", "programs and features", "programas y caracteristicas", "panel de control", "appwiz"]),
+    ("Aplicaciones de inicio", "Programas al arrancar Windows", "ms-settings:startupapps", &["startup", "arranque", "inicio automatico"]),
+    ("Hora e idioma", "Teclado, región e idioma", "ms-settings:regionlanguage", &["language", "idioma", "teclado", "keyboard", "region", "región"]),
+    ("Windows Update", "Buscar actualizaciones", "ms-settings:windowsupdate", &["update", "actualizaciones", "windows update"]),
+    ("Energía y suspensión", "Plan de energía y pantalla", "ms-settings:powersleep", &["power", "energia", "energía", "bateria", "batería", "battery"]),
+    ("Almacenamiento", "Espacio en disco", "ms-settings:storagesense", &["storage", "almacenamiento", "espacio", "disco"]),
+    ("Notificaciones", "Alertas y No molestar", "ms-settings:notifications", &["notifications", "notificaciones", "alertas"]),
+    ("Privacidad y seguridad", "Permisos y Windows Security", "ms-settings:privacy", &["privacy", "privacidad", "seguridad", "security"]),
+    ("Acerca de", "Especificaciones del equipo", "ms-settings:about", &["about", "acerca", "specs", "equipo", "sistema"]),
+];
 
 const SYS_ACTIONS: &[(SysAction, &str, &str, &[&str])] = &[
     (SysAction::Shutdown, "Apagar", "Apagar la PC", &["shutdown", "apagar", "power off", "poweroff"]),
@@ -117,6 +137,14 @@ impl SpotlightState {
                     self.results.push(SpotItem::System(act, label, desc));
                 }
             }
+            // Match Windows Settings pages (ms-settings: URIs).
+            for &(label, desc, uri, aliases) in SETTINGS_ITEMS {
+                let ll = label.to_lowercase();
+                if ll.starts_with(&ql) || aliases.iter().any(|a| a.starts_with(&ql) || a.contains(&ql)) {
+                    self.results.push(SpotItem::Uri(label, desc, uri));
+                    if self.results.len() >= MAX_RESULTS { break; }
+                }
+            }
             let mut scored: Vec<(i32, &AppEntry)> = self
                 .entries
                 .iter()
@@ -179,6 +207,13 @@ fn launch_item(item: &SpotItem) -> bool {
         }
         SpotItem::System(act, _, _) => {
             run_sys_action(*act);
+            true
+        }
+        SpotItem::Uri(_, _, uri) => {
+            let wu: Vec<u16> = uri.encode_utf16().chain(std::iter::once(0)).collect();
+            unsafe {
+                let _ = ShellExecuteW(None, PCWSTR::null(), PCWSTR(wu.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
+            }
             true
         }
     }
@@ -469,6 +504,12 @@ pub fn paint_spotlight(
                     s.text(gfx, glyph, 22.0, y + 9.0, 24.0, 24.0, 13.0, 600, family, badge_c, 1);
                     s.text(gfx, label, 58.0, y, w - 200.0, SPOT_ROW_H - 2.0, 14.5, 500, family, prim, 0);
                     s.text(gfx, desc, w - 190.0, y, 168.0, SPOT_ROW_H - 2.0, 11.5, 400, family, sec, 2);
+                }
+                SpotItem::Uri(label, desc, _) => {
+                    s.fill_round(22.0, y + 9.0, 24.0, 24.0, 6.0, with_alpha(accent, if dark { 0.24 } else { 0.14 }));
+                    crate::icons::gear(s, gfx, 34.0, y + 21.0, 16.0, accent);
+                    s.text(gfx, label, 58.0, y, w - 230.0, SPOT_ROW_H - 2.0, 14.5, 500, family, prim, 0);
+                    s.text(gfx, desc, w - 220.0, y, 198.0, SPOT_ROW_H - 2.0, 11.5, 400, family, sec, 2);
                 }
                 SpotItem::App(app) => {
                     if !s.draw_exe_icon(gfx, &app.path, "", 22.0, y + 9.0, 24.0, 1.0) {
